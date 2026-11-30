@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/url"
@@ -744,6 +745,18 @@ func (s *Server) handleIsotopeRegister(w http.ResponseWriter, r *http.Request) {
 	existing, found := s.isotopes[reg.Name]
 	s.mu.RUnlock()
 
+	// A new claim under a live name is the challenger case: it may not declare
+	// a window longer than the incumbent's remaining lease, or a conflicting
+	// registration would outlive the rotation it is displacing. The incumbent's
+	// own heartbeat (same endpoint) is never capped — the owner keeps its cadence.
+	ttlCapped := false
+	if found && existing.record.Endpoint != reg.Endpoint {
+		if remaining := time.Until(existing.expiresAt); remaining > 0 && ttl > remaining {
+			ttl = remaining
+			ttlCapped = true
+		}
+	}
+
 	rung, rungName, evidence, attestedBy := 0, "", []string(nil), ""
 	if found && existing.record.Endpoint == reg.Endpoint && s.renewalAttests(reg, existing) {
 		rung, rungName = existing.record.TrustRung, existing.record.RungName
@@ -756,6 +769,13 @@ func (s *Server) handleIsotopeRegister(w http.ResponseWriter, r *http.Request) {
 		if reg.Attestation != nil && rung > rungHarnessTools {
 			attestedBy = reg.Attestation.Cluster
 		}
+	}
+
+	if ttlCapped {
+		evidence = append(evidence, "ttl capped to the incumbent's remaining lease")
+		slog.Warn("isotope registration conflict: ttl capped",
+			"name", reg.Name, "endpoint", reg.Endpoint,
+			"incumbent_endpoint", existing.record.Endpoint)
 	}
 
 	registeredAt := now

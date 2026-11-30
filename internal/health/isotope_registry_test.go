@@ -396,3 +396,56 @@ func TestIsotopeRegisterRejectsBadProjectRoute(t *testing.T) {
 		t.Fatalf("status = %d, want 400", resp.StatusCode)
 	}
 }
+
+// TestIsotopeChallengerTTLCapped is the blue-team regression for the
+// displacement window: a conflicting registration under a live name is a new
+// claim, and its window may not outlive the incumbent's remaining lease.
+func TestIsotopeChallengerTTLCapped(t *testing.T) {
+	s, ts := isotopeTestServer(t, 5*time.Minute, nil)
+	defer ts.Close()
+
+	first := registerIsotope(t, ts.URL,
+		`{"name":"workspace-42","role":"standalone","endpoint":"127.0.0.1:9998","protocol":"mcp","ttl":"5s"}`)
+	time.Sleep(20 * time.Millisecond)
+	second := registerIsotope(t, ts.URL,
+		`{"name":"workspace-42","role":"standalone","endpoint":"127.0.0.1:9999","protocol":"mcp","ttl":"1h"}`)
+
+	if first.ExpiresAt == nil || second.ExpiresAt == nil {
+		t.Fatal("registrations carry no expiry")
+	}
+	if second.ExpiresAt.After(*first.ExpiresAt) {
+		t.Fatalf("challenger expires at %s, incumbent at %s — the cap did not apply",
+			second.ExpiresAt, first.ExpiresAt)
+	}
+	capped := false
+	for _, line := range second.Evidence {
+		if strings.Contains(line, "ttl capped") {
+			capped = true
+		}
+	}
+	if !capped {
+		t.Fatalf("challenger evidence does not name the cap: %v", second.Evidence)
+	}
+	_ = s
+}
+
+// TestIsotopeHeartbeatNotCapped is the counterpart: the incumbent's own
+// heartbeat keeps its cadence, whatever the challenger rule says.
+func TestIsotopeHeartbeatNotCapped(t *testing.T) {
+	_, ts := isotopeTestServer(t, 5*time.Minute, nil)
+	defer ts.Close()
+
+	first := registerIsotope(t, ts.URL,
+		`{"name":"workspace-42","role":"standalone","endpoint":"127.0.0.1:9998","protocol":"mcp","ttl":"5s"}`)
+	time.Sleep(20 * time.Millisecond)
+	renew := registerIsotope(t, ts.URL,
+		`{"name":"workspace-42","role":"standalone","endpoint":"127.0.0.1:9998","protocol":"mcp","ttl":"1h"}`)
+
+	if first.ExpiresAt == nil || renew.ExpiresAt == nil {
+		t.Fatal("registrations carry no expiry")
+	}
+	if !renew.ExpiresAt.After(*first.ExpiresAt) {
+		t.Fatalf("heartbeat should renew to its declared window: %s -> %s",
+			first.ExpiresAt, renew.ExpiresAt)
+	}
+}
