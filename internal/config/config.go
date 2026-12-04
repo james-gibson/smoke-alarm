@@ -209,9 +209,11 @@ func applyEfficiencyProfile(svc *ServiceConfig) {
 //     processes it spawns. A receipt that proves this secret may rise above the
 //     floor.
 //   - Roots maps a trust root's name ("seed-42" for the public base, or a private
-//     cluster's own name) to its ed25519 public key. A cluster that presents a
+//     cluster's own name) to its public key: Ed25519 (32 bytes, classical) or
+//     ML-DSA-65 (1952 bytes, FIPS 204, quantum-safe). A cluster that presents a
 //     certificate chaining it to a pinned root is attested without this alarm
-//     ever holding a shared secret.
+//     ever holding a shared secret. Both algorithms are parsed and dispatched;
+//     pinning both is hybrid, not quantum-safe.
 //
 // Nothing is implicit: an empty map accepts nothing, and naming a root is not
 // enough — its key has to be there. That is what makes an offline alarm trust
@@ -221,9 +223,10 @@ type TrustConfig struct {
 	// alarm accepts no symmetric cluster: a receipt that needs a secret cannot
 	// be attested, which is the honest answer for a claim nobody vouched for.
 	Clusters map[string]string `yaml:"clusters"`
-	// Roots maps a trust root's name to its ed25519 public key (base64 std). A
-	// certificate issued by a root named here is accepted, so this alarm can
-	// check a cluster it holds no secret for without being able to mint as it.
+	// Roots maps a trust root's name to its public key (base64 std): Ed25519
+	// (32B) or ML-DSA-65 (1952B). A certificate issued by a root named here is
+	// accepted, so this alarm can check a cluster it holds no secret for without
+	// being able to mint as it. Ed25519 is classical; ML-DSA-65 is quantum-safe.
 	Roots map[string]string `yaml:"roots"`
 }
 
@@ -922,9 +925,9 @@ func (c Config) Validate() error {
 	// non-match: an alarm whose pinned key is a typo would reject every
 	// certificate it should have accepted, and the rung would look like a
 	// cluster's fault rather than the operator's. The parser is the verifier's
-	// own (isotope.ParseRoots), so the rule cannot drift from what is used.
+	// own (isotope.ParseRootKeys), so the rule cannot drift from what is used.
 	if len(c.Trust.Roots) > 0 {
-		if _, err := isotope.ParseRoots(c.Trust.Roots); err != nil {
+		if _, err := isotope.ParseRootKeys(c.Trust.Roots); err != nil {
 			add("trust.roots invalid: %v", err)
 		}
 	}

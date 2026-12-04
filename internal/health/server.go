@@ -2,6 +2,8 @@ package health
 
 import (
 	"context"
+	"crypto/ed25519"
+	"crypto/mldsa"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -697,11 +699,26 @@ func (s *Server) renewalAttests(reg isotope.Registration, existing isotopeEntry)
 // which is the same answer as a root that is absent — and Config.Validate
 // rejects such a configuration before the alarm starts.
 func (s *Server) trustKeyring() (isotope.Keyring, error) {
-	roots, err := isotope.ParseRoots(s.opts.TrustConfig.Roots)
+	keys, err := isotope.ParseRootKeys(s.opts.TrustConfig.Roots)
 	if err != nil {
 		return isotope.Keyring{}, err
 	}
-	return isotope.Keyring{Roots: roots, Secrets: s.opts.TrustConfig.Secrets}, nil
+	keyring := isotope.Keyring{Secrets: s.opts.TrustConfig.Secrets}
+	for name, key := range keys {
+		switch key.AlgorithmName() {
+		case isotope.AlgorithmEd25519:
+			if keyring.Roots == nil {
+				keyring.Roots = make(map[string]ed25519.PublicKey)
+			}
+			keyring.Roots[name] = key.Ed25519
+		case isotope.AlgorithmMLDSA65:
+			if keyring.MLDSARoots == nil {
+				keyring.MLDSARoots = make(map[string]*mldsa.PublicKey)
+			}
+			keyring.MLDSARoots[name] = key.MLDSA65
+		}
+	}
+	return keyring, nil
 }
 
 // isFederationNamespaced reports whether a component name is a peer-derived
