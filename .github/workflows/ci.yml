@@ -25,11 +25,12 @@ jobs:
         os:
           - ubuntu-latest
           - macos-latest
-        # Must satisfy go.mod (go 1.25.0, toolchain go1.26.5). setup-go v7
-        # exports GOTOOLCHAIN=local, so Go will no longer auto-switch to the
-        # toolchain directive; the installed version is the one that runs.
+        # Must satisfy go.mod (go 1.27.0). setup-go v7 exports
+        # GOTOOLCHAIN=local, so Go will no longer auto-switch to the toolchain
+        # directive; the installed version is the one that runs. isotope v0.7.0
+        # needs crypto/mldsa, which landed in Go 1.27.
         go:
-          - "1.26.x"
+          - "1.27.x"
 
     steps:
       - name: Checkout

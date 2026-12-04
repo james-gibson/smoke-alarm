@@ -73,9 +73,17 @@ trust:
     demo-1234: "<the cluster's launch secret>"
   # A root, pinned by name: a cluster that presents a certificate chaining it
   # here is attested without this alarm holding its secret.
+  # The decoded length selects the algorithm: 32B Ed25519 (classical) or
+  # 1952B ML-DSA-65 (FIPS 204, quantum-safe).
   roots:
-    seed-42: "<base64 ed25519 public key>"
+    seed-42:    "<base64 ed25519 public key>"
+    pq-seed-42: "<base64 ml-dsa-65 public key>"
 ```
+
+**Quantum safety:** Ed25519 is not quantum-safe, and a trust set that pins both
+roots is hybrid, not quantum-safe — it still accepts Ed25519 receipts. Pinning
+only ML-DSA-65 roots is the quantum-safe configuration. The alarm parses both
+through `isotope.ParseRootKeys` and dispatches on the receipt's scheme.
 
 An alarm with neither map attests nobody and grants rung 2 to every registration
 — the honest answer for a self-declared endpoint (isotope#23, isotope#25).
