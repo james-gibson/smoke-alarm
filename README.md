@@ -13,7 +13,7 @@ The hosted-service MCP surface is declared in
 [`lab-safety/sheets/ocd-smoke-alarm.md`](../lab-safety/sheets/ocd-smoke-alarm.md)
 — a surface distinct from the health endpoints. Executable:
 [`features/ocd-smoke-alarm-mcp-surface.feature`](../lab-safety/sheets/features/ocd-smoke-alarm-mcp-surface.feature),
-isotope `iso-ocd-smoke-alarm-mcp-surface-v1:e2ce1b4b77f6d38b`.
+isotope `web+isotope:iso-ocd-smoke-alarm-mcp-surface-v1:e2ce1b4b77f6d38b`.
 
 Do not restate the sheet here; the sheet and its feature are the declaration.
 
