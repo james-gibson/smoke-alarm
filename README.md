@@ -7,6 +7,16 @@ Continuous health monitoring for HTTP endpoints. Polls configured targets on an 
 - **Foreground** with a Bubble Tea TUI for live triage
 - **Background** as a low-overhead monitoring service (managed by `lezz.go`)
 
+## Safety declaration
+
+The hosted-service MCP surface is declared in
+[`lab-safety/sheets/ocd-smoke-alarm.md`](../lab-safety/sheets/ocd-smoke-alarm.md)
+— a surface distinct from the health endpoints. Executable:
+[`features/ocd-smoke-alarm-mcp-surface.feature`](../lab-safety/sheets/features/ocd-smoke-alarm-mcp-surface.feature),
+isotope `iso-ocd-smoke-alarm-mcp-surface-v1:e2ce1b4b77f6d38b`.
+
+Do not restate the sheet here; the sheet and its feature are the declaration.
+
 ## Trust after connection
 
 **A caller can connect to an MCP service; whether it is trusted after connecting is
