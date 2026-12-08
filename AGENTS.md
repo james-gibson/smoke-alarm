@@ -20,6 +20,13 @@ A minimal-footprint Go monitor for MCP/ACP environments. Runs in foreground (Bub
 >
 > **Experimental Features**: Random/consolidation Gherkin features go in `/Users/james/src/prototypes/pickled-onions`. This folder is self-organizing - agents capture random features there and try to simplify/consolidate them against features in `features/`.
 
+## Safety declaration
+
+The hosted-service MCP surface this repo serves is declared in
+[`lab-safety/sheets/ocd-smoke-alarm.md`](../lab-safety/sheets/ocd-smoke-alarm.md)
+(isotope `web+isotope:iso-ocd-smoke-alarm-mcp-surface-v1:e2ce1b4b77f6d38b`). The sheet and its
+feature are the declaration; do not restate the tool list or the rungs here.
+
 ## Build & Test Commands
 
 | Task | Command |
