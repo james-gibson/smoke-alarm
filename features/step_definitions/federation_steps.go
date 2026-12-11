@@ -11,9 +11,11 @@ package stepdefinitions
 //
 // Scenario state is per-scenario: BeforeScenario allocates a temp state_dir and
 // AfterScenario closes every listener, server and client. The slot-election and
-// server scenarios claim real ports (5100-5103) because the feature names them;
-// fedPortFree checks the range before a claim so a busy port reports as a
-// failed precondition rather than a mystery follower role.
+// server scenarios claim real ports (5100-5103) because the feature names them.
+// They take the cross-process claim root first and probe second, so a busy port
+// reports as a failed precondition rather than a mystery follower role, and a
+// second `go test` process cannot take the range out from under them
+// (smoke-alarm#83).
 
 import (
 	"bytes"
@@ -47,6 +49,12 @@ const (
 
 	fedWaitDeadline = 3 * time.Second
 	fedWaitInterval = 10 * time.Millisecond
+
+	// fedClaimWaitDeadline is how long a scenario waits for another process to
+	// release the federation port range. A competing run holds it for one
+	// scenario, not for a whole suite, so this only has to outlast a single
+	// scenario; a crashed holder is reclaimed by federationPortClaimTTL.
+	fedClaimWaitDeadline = 30 * time.Second
 )
 
 // fedClaimResult is one process's answer to "can you claim a federation slot?".
@@ -374,7 +382,7 @@ func fedEnsurePortClaims(base, maxPort int) error {
 		fedScenario.claimedPort = make(map[int]bool)
 	}
 
-	deadline := time.Now().Add(fedWaitDeadline)
+	deadline := time.Now().Add(fedClaimWaitDeadline)
 	for port := base; port <= maxPort; port++ {
 		if fedScenario.claimedPort[port] {
 			continue
@@ -818,13 +826,19 @@ func noOtherInstanceRunningOnPortRange() error {
 		return err
 	}
 	fedScenario.basePort, fedScenario.maxPort = fedBasePort, fedMaxPort
+	// Claim first, then probe. Another `go test` process holds the claim while
+	// its listener is bound, so probing before claiming reads that listener as
+	// "a non-test process" and fails the scenario (smoke-alarm#83).
+	if err := fedEnsurePortClaims(fedScenario.basePort, fedScenario.maxPort); err != nil {
+		return err
+	}
 	for port := fedScenario.basePort; port <= fedScenario.maxPort; port++ {
 		if !fedPortFree(port) {
 			return fmt.Errorf("port %d is already bound by a non-test process; these scenarios claim %d-%d for real",
 				port, fedBasePort, fedMaxPort)
 		}
 	}
-	return fedEnsurePortClaims(fedScenario.basePort, fedScenario.maxPort)
+	return nil
 }
 
 func anInstanceStartsWithPorts(base, maxPort int) error {
@@ -933,6 +947,12 @@ func allPortsAlreadyBound() error {
 	}
 	if fedScenario.basePort == 0 {
 		fedScenario.basePort, fedScenario.maxPort = fedBasePort, fedMaxPort
+	}
+	// Bind only after this process owns the range. The listeners below are what
+	// the scenario asserts on, and another `go test` process must not see them
+	// as "a non-test process" holding base_port (smoke-alarm#83).
+	if err := fedEnsurePortClaims(fedScenario.basePort, fedScenario.maxPort); err != nil {
+		return err
 	}
 	for port := fedScenario.basePort; port <= fedScenario.maxPort; port++ {
 		ln, err := net.Listen("tcp", net.JoinHostPort("localhost", strconv.Itoa(port)))
@@ -1121,11 +1141,17 @@ func aPersistedIdentityExistsWithPort(port int) error {
 }
 
 func claimSlotCalledAndPortIsFree(port int) error {
-	if !fedPortFree(port) {
-		return fmt.Errorf("port %d is not free; cannot exercise identity restore", port)
-	}
 	if fedScenario.claimOptions == nil {
 		fedScenario.claimOptions = &federation.SlotOptions{BasePort: port, MaxPort: fedMaxPort}
+	}
+	// Own the range before probing: a competing `go test` process holds it with
+	// its listener bound, and probing first would call that listener a foreign
+	// process (smoke-alarm#83).
+	if err := fedEnsurePortClaims(port, fedMaxPort); err != nil {
+		return err
+	}
+	if !fedPortFree(port) {
+		return fmt.Errorf("port %d is not free; cannot exercise identity restore", port)
 	}
 	return claimSlotIsCalled()
 }
@@ -1154,6 +1180,14 @@ func twoProcessesAttemptClaimSlotSimultaneously() error {
 	base, maxPort := fedBasePort, fedMaxPort
 	if fedScenario.basePort != 0 {
 		base, maxPort = fedScenario.basePort, fedScenario.maxPort
+	}
+	// The helper processes call federation.ClaimSlot directly, so they do not
+	// take the cross-process claim root that fedClaim takes. Own the range here
+	// instead: without it a parallel `go test` process can hold base_port, both
+	// helpers then claim follower slots, and the scenario fails with "expected
+	// exactly one introducer, got 0" (smoke-alarm#83).
+	if err := fedEnsurePortClaims(base, maxPort); err != nil {
+		return err
 	}
 	results := make([]fedClaimResult, 2)
 	errs := make([]error, 2)
