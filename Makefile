@@ -51,8 +51,15 @@ lint:
 		$(GO) vet $(PKG_ALL); \
 	fi
 
+# -p 1 runs one package test binary at a time. Packages run in parallel by
+# default, and this tree's acceptance suites are not isolated from each other:
+# features/step_definitions and tests/integration both bind the federation port
+# range, and the feature steps write repo-relative state/ directories. Two
+# suites in one checkout therefore fail each other's scenarios for reasons
+# unrelated to the change under test (issue #83). Serialising packages is the
+# cheapest guard until the suites own per-process state (issue #120).
 unit:
-	$(GO) test $(PKG_UNIT) -count=1
+	$(GO) test $(PKG_UNIT) -count=1 -p 1
 
 integration:
 	$(GO) test $(PKG_INTEGRATION) -count=1 -v
